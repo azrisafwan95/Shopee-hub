@@ -1,0 +1,72 @@
+/* RacunHub — custom styles (everything else is Tailwind) */
+
+body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: #f3f4f6;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.shopee-gradient {
+    background: linear-gradient(135deg, #f53d2d 0%, #ff6433 100%);
+}
+
+#sidebar {
+    transition: transform 0.3s ease-in-out;
+}
+
+.sidebar-hidden { transform: translateX(-100%); }
+.sidebar-visible { transform: translateX(0); }
+
+.hide-scrollbar { scrollbar-width: none; }
+.hide-scrollbar::-webkit-scrollbar { display: none; }
+
+.snap-x { scroll-snap-type: x mandatory; scroll-behavior: smooth; }
+.snap-center { scroll-snap-align: center; }
+
+.skeleton {
+    background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+    0%   { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+}
+
+/* Mobile: bottom safe area for content */
+#main-app { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+
+/* Accessible focus ring */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+    outline: 2px solid #f53d2d;
+    outline-offset: 2px;
+}
+
+/* Toast */
+#toast > div {
+    animation: toast-in 0.25s ease-out;
+}
+
+@keyframes toast-in {
+    from { transform: translateY(10px); opacity: 0; }
+    to   { transform: translateY(0);    opacity: 1; }
+}
+
+#toast.toast-error > div { background: #b91c1c; }
+#toast.toast-success > div { background: #15803d; }
+
+/* Respect users who prefer less motion */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
+    }
+}

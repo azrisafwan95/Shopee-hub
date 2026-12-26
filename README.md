@@ -1,6 +1,174 @@
-# Shopeehub
+# RacunHub
 
-A Pen created on CodePen.
+Katalog barang viral Shopee untuk pasaran Malaysia. Mobile-first, dua bahasa (BM/EN), data dari Supabase, tapi satu fail statik yang boleh di-deploy ke mana-mana hosting.
 
-Original URL: [https://codepen.io/ARYNATION-GAMING/pen/myRELWL](https://codepen.io/ARYNATION-GAMING/pen/myRELWL).
+> Demo live: buka `index.html` terus dalam browser (perlu internet untuk Supabase & Tailwind CDN).
 
+---
+
+## ✨ Fitur
+
+- **Landing page** dengan pilihan Bahasa Melayu / English (disimpan dalam `localStorage`, jadiofeedback kali seterusnya terus masuk app)
+- **Katalog produk** 2 kolum dengan badge diskaun automatik, rating, jumlah terjual, dan review
+- **Slider/swipe gambar** multiple untuk satu produk
+- **Search** dengan debounce (nama, kategori & review)
+- **Filter kategori** dalam sidebar
+- **Deep link produk** — `?id=123` terus buka satu produk (sesuai untuk link WhatsApp)
+- **Share ke WhatsApp** / native share sheet phone
+- **Panel admin** — tambah, edit, padam produk, upload gambar (JPG/PNG/WEBP, max 5MB)
+- **Bilingual penuh** — label UI ikut bahasa yang dipilih
+- **Tracking klik affiliate** ke Google Analytics (`click_affiliate`)
+
+---
+
+## 🔐 Setup Supabase (WAJIB — 10 minit)
+
+Katalog ni guna Supabase. Sebelum guna, ikut langkah ni **sekali** sahaja.
+
+### Step 1 — Dapatkan kunci Supabase
+
+Supabase Dashboard → **Project Settings → API**
+
+- `Project URL` → masuk dalam `config.js` → `supabaseUrl`
+- `Publishable key` (huruf `sb_publishable_...`) → masuk dalam `config.js` → `supabaseKey`
+
+> Key ini **sengaja** untuk guna di browser. Yang melindungi data ialah **Row Level Security**, bukan menyembunyikan key.
+
+### Step 2 — Jana table + policies
+
+Supabase Dashboard → **SQL Editor → New query** → salin semua kandungan `supabase/schema.sql` → **Run**.
+
+Skrip ni akan:
+
+1. Jana table `products` (dan tambah column yang hilang kalau table lama dah wujud)
+2. **Hidupkan RLS** — public boleh baca, hanya user yang login boleh tulis
+3. Jana storage bucket `product-image` untuk gambar
+4. (Pilihan) Cipta satu akaun admin
+
+### Step 3 — Cipta akaun admin
+
+**Cara A (terbaik):** Dashboard → **Authentication → Users → Add user**
+→ masukkan email + password → tick **Auto Confirm User**.
+
+**Cara B:** Comment bahagian 4 dalam `supabase/schema.sql`, edit email & password, baru run.
+
+> ⚠️ **Jangan skip Step 2.** Tanpa RLS, sesiapa boleh bypass login admin dan tulis terus ke table guna API — EPOCH.
+
+### Step 4 — Tambah produk pertama
+
+Login melalui gear ⚙️ (atau "Login as Admin" kat landing page), isi borang, **Publish**.
+
+---
+
+## 🧪 Test
+
+Test suite guna JSDOM (tanpa browser sebenar) — cover rendering, escaping XSS, auth, CRUD, i18n, search, deep link dan error handling.
+
+```bash
+cd tests
+npm install
+npm test
+```
+
+```
+  PASS: 83   FAIL: 0
+```
+
+---
+
+## 🚀 Run & deploy
+
+### Local
+
+```bash
+# mana-mana static server
+python3 -m http.server 8000
+# buka http://localhost:8000
+```
+
+### Vercel
+
+Repo ni statik — deploy terus:
+
+```bash
+npm i -g vercel
+vercel --prod
+```
+
+Atau sambungkan repo ini di Vercel Dashboard (**Framework Preset: Other**, tiada build command).
+
+### Hosting lain
+
+Upload semua fail (`index.html`, `style.css`, `script.js`, `config.js`, `favicon.svg`) ke host statik — Netlify, GitHub Pages, Cloudflare Pages. Tak perlu backend.
+
+---
+
+## 📁 Struktur fail
+
+```
+.
+├── index.html        # Struktur + markup sahaja (tiada inline JS)
+├── style.css         # Custom CSS (selain Tailwind)
+├── script.js         # Semua logic aplikasi — single source of truth
+├── config.js         # Supabase URL/key + pageSize
+├── favicon.svg       # Icon
+├── supabase/
+│   └── schema.sql    # DDL, RLS policies, storage, seed admin
+├── tests/
+│   ├── app.test.js   # 83 test (JSDOM)
+│   └── package.json
+└── .gitignore
+```
+
+---
+
+## ⚙️ Konfigurasi (`config.js`)
+
+```js
+window.RACUNHUB_CONFIG = {
+    supabaseUrl: 'https://xxxx.supabase.co',
+    supabaseKey: 'sb_publishable_xxx',
+    pageSize: 24        // berapa kad satu masa sebelum "Muat lagi"
+};
+```
+
+Nak tukar key tanpa sentuh kod? Tambah `config.local.js` dan load ia sebelum `script.js` — atau override terus dalam browser devtools.
+
+---
+
+## 🔐 Nota keselamatan
+
+| interwoven | Status |
+|---|---|
+| Password admin dalam frontend | ❌ dibuang — guna Supabase Auth |
+| RLS pada table `products` | ✅ `supabase/schema.sql` |
+| RLS pada storage `product-image` | ✅ `supabase/schema.sql` |
+| XSS daripada data user | ✅ semua nilai di-escape sebelum render |
+| Upload tanpa validasi | ✅ jenis fail + saiz + semak error upload |
+| `javascript:` URL | ✅ hanya `http(s)` dibenarkan |
+
+---
+
+## 🗺️ Road map
+
+- [x] Auth + RLS (ganti password hardcoded)
+- [x] Escape semua data dari DB (tutup XSS)
+- [x] Single source of truth (`script.js`)
+- [x] Error handling + retry, tanpa `location.reload()`
+- [x] localStorage bahasa, deep link `?id=`, search debounce, lazy-load image
+- [x] Test suite (83 test) + README setup
+- [ ] Tailwind CDN → build step (Vite + Tailwind) untuk produksi
+- [ ] Pagination server-side bila produk > 500
+- [ ] Muat naik imej automatik (kompres + resize sebelum upload)
+- [ ] Halaman detail produk + related items
+- [ ] Affiliate disclosure (TCPD / garis panduan Shopee)
+- [ ] PWA + manifest supaya boleh install sebagai app
+- [ ] CI (GitHub Actions) yang run `npm test`
+
+---
+
+## 📄 License
+
+MIT — lihat [`LICENSE.txt`](LICENSE.txt).
+
+Credit: [CodePen — ARYNATION-GAMING](https://codepen.io/ARYNATION-GAMING/pen/myRELWL) (asal repo ini).

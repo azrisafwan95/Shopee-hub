@@ -1,0 +1,12 @@
+{
+  "name": "racunhub-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Test suite untuk RacunHub (JSDOM, tanpa browser sebenar)",
+  "scripts": {
+    "test": "node app.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.0"
+  }
+}
