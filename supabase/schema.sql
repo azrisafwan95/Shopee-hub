@@ -45,6 +45,49 @@ alter table public.products add column if not exists shop_url       text;
 alter table public.products add column if not exists created_at     timestamptz   not null default now();
 
 
+-- 1.5. Senarai admin (allowlist) ------------------------------------------------
+-- Hanya user yang ada dalam table ni boleh tulis. Supaya session admin tak
+-- boleh baca table admins tanpa perlu buka akses admin kepada semua orang.
+-- (Rujuk README untuk langkah penuh.)
+create table if not exists public.admins (
+    user_id    uuid primary key references auth.users(id) on delete cascade,
+    email      text,
+    created_at timestamptz not null default now()
+);
+
+alter table public.admins enable row level security;
+
+-- User boleh baca baris dia sendiri je.
+drop policy if exists "admins_select_own" on public.admins;
+create policy "admins_select_own"
+    on public.admins for select
+    to authenticated
+    using ((select auth.uid()) = user_id);
+
+-- Helper: betul ke user ni admin?
+-- security definer supaya policy boleh baca table admins tanpa perlu buka
+-- akses admin. Role 'admin' dalam app_metadata juga dihormati (dashboard → user).
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+    select exists (
+               select 1 from public.admins a
+               where a.user_id = (select auth.uid())
+           )
+        or coalesce(
+               ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin',
+               false
+           );
+$$;
+
+revoke all on function public.is_admin() from public;
+grant execute on function public.is_admin() to authenticated;
+
+
 -- 2. Row Level Security  ← WAJIB ---------------------------------------------
 alter table public.products enable row level security;
 
@@ -55,34 +98,36 @@ create policy "products_select_public"
     to anon, authenticated
     using (true);
 
--- Tulis: HANYA user yang dah login (admin).
+-- Tulis: HANYA admin yang ada dalam public.admins (atau role 'admin' dalam
+-- app_metadata). authenticated sahaja tak cukup — mana-mana orang yang
+-- register akaun baru pun boleh tulis.
 drop policy if exists "products_insert_admin" on public.products;
 create policy "products_insert_admin"
     on public.products for insert
     to authenticated
-    with check (true);
+    with check (public.is_admin());
 
 drop policy if exists "products_update_admin" on public.products;
 create policy "products_update_admin"
     on public.products for update
     to authenticated
-    using (true)
-    with check (true);
+    using (public.is_admin())
+    with check (public.is_admin());
 
 drop policy if exists "products_delete_admin" on public.products;
 create policy "products_delete_admin"
     on public.products for delete
     to authenticated
-    using (true);
+    using (public.is_admin());
 
--- (Opsional) Kalau awak mahu hanya 1 admin boleh delete, ganti policy delete
--- dengan versi ni —(require auth.uid() = <UUID admin>):
+-- Cara paling mudah buka akses admin (run SELEPAS login pertama kali):
 --
--- drop policy if exists "products_delete_admin" on public.products;
--- create policy "products_delete_admin"
---     on public.products for delete
---     to authenticated
---     using ((select auth.uid()) = '00000000-0000-0000-0000-000000000000');
+--   insert into public.admins (user_id, email)
+--   select id, email from auth.users where email = 'email@awak.my'
+--   on conflict (user_id) do update set email = excluded.email;
+--
+-- Alternatif: set role admin terus dari dashboard (User → app_metadata → role
+-- = "admin").
 
 
 -- 3. Storage bucket untuk gambar produk --------------------------------------
@@ -100,25 +145,27 @@ drop policy if exists "product_images_insert_admin" on storage.objects;
 create policy "product_images_insert_admin"
     on storage.objects for insert
     to authenticated
-    with check (bucket_id = 'product-image');
+    with check (bucket_id = 'product-image' and public.is_admin());
 
 drop policy if exists "product_images_update_admin" on storage.objects;
 create policy "product_images_update_admin"
     on storage.objects for update
     to authenticated
-    using (bucket_id = 'product-image');
+    using (bucket_id = 'product-image' and public.is_admin())
+    with check (bucket_id = 'product-image' and public.is_admin());
 
 drop policy if exists "product_images_delete_admin" on storage.objects;
 create policy "product_images_delete_admin"
     on storage.objects for delete
     to authenticated
-    using (bucket_id = 'product-image');
+    using (bucket_id = 'product-image' and public.is_admin());
 
 
 -- 4. Akaun admin --------------------------------------------------------------
 -- CARA A (terbaik): Dashboard → Authentication → Users → "Add user"
 --   → masukkan email + password → ticked "Auto Confirm User".
 --   (Tak perlu run SQL langsung.)
+--   →kemudian run SQL "daftar admin" di bawah (CARA C).
 --
 -- CARA B: run SQL ni — GANTI email & password dulu!
 do $$
@@ -150,10 +197,26 @@ begin
         'email', now(), now(), now()
     );
 
+    -- Daftarkan terus sebagai admin (boleh tulis).
+    insert into public.admins (user_id, email)
+    values (v_uid, v_email)
+    on conflict (user_id) do update set email = excluded.email;
+
     raise notice 'Akaun admin % dicipta. Password: %', v_email, v_pass;
 end $$;
 
 
+-- CARA C: daftar akaun admin yang SUDAH wujud --------------------------------
+-- Run sekali untuk email admin awak (ganti email tu):
+--
+--   insert into public.admins (user_id, email)
+--   select id, email from auth.users where email = 'email@awak.my'
+--   on conflict (user_id) do update set email = excluded.email;
+--
+-- Tanpa langkah ni, admin boleh login tapi tak boleh tambah/edit/delete
+-- produk (policy return false).
+
+
 -- 5. Semak ---------------------------------------------------------------------
--- Rows ni Dependent type ikut power user biasa → yes.
 select policyname, cmd, roles from pg_policies where tablename = 'products' order by policyname;
+select policyname, cmd, roles from pg_policies where tablename = 'admins' order by policyname;

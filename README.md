@@ -3,6 +3,7 @@
 Katalog barang viral Shopee untuk pasaran Malaysia. Mobile-first, dua bahasa (BM/EN), data dari Supabase, tapi satu fail statik yang boleh di-deploy ke mana-mana hosting.
 
 > Demo live: buka `index.html` terus dalam browser (perlu internet untuk Supabase & Tailwind CDN).
+> **Live site:** https://racunhub.vercel.app
 
 ---
 
@@ -41,9 +42,10 @@ Supabase Dashboard → **SQL Editor → New query** → salin semua kandungan `s
 Skrip ni akan:
 
 1. Jana table `products` (dan tambah column yang hilang kalau table lama dah wujud)
-2. **Hidupkan RLS** — public boleh baca, hanya user yang login boleh tulis
-3. Jana storage bucket `product-image` untuk gambar
-4. (Pilihan) Cipta satu akaun admin
+2. **Hidupkan RLS** — public boleh baca, hanya admin boleh tulis
+3. Jana table `admins` (senarai admin yang dibenarkan tulis) + helper `is_admin()`
+4. Jana storage bucket `product-image` untuk gambar
+5. (Pilihan) Cipta satu akaun admin
 
 ### Step 3 — Cipta akaun admin
 
@@ -51,6 +53,25 @@ Skrip ni akan:
 → masukkan email + password → tick **Auto Confirm User**.
 
 **Cara B:** Comment bahagian 4 dalam `supabase/schema.sql`, edit email & password, baru run.
+
+### Step 3b — Daftar akaun tu sebagai admin ⚠️ WAJIB
+
+Policy write guna `public.is_admin()`, jadi admin mesti ada dalam table `admins`.
+Run SQL ni dalam SQL Editor (ganti email):
+
+```sql
+insert into public.admins (user_id, email)
+select id, email from auth.users where email = 'email@awak.my'
+on conflict (user_id) do update set email = excluded.email;
+```
+
+Tanpa langkah ni, admin boleh login tapi **tak boleh** tambah/edit/delete produk
+(policy return `false`). Alternatif: set `app_metadata.role = "admin"` untuk user
+tersebut dari dashboard.
+
+> 💡 **Tutup pendaftaran awam** — Dashboard → **Authentication → Sign In / Providers**
+> → matikan *Email signup*. Dengan `is_admin()`, akaun orang lain tetap tak boleh
+> tulis, tapi menutup signup dibuat lebih lazim.
 
 > ⚠️ **Jangan skip Step 2.** Tanpa RLS, sesiapa boleh bypass login admin dan tulis terus ke table guna API — EPOCH.
 
@@ -97,6 +118,25 @@ vercel --prod
 
 Atau sambungkan repo ini di Vercel Dashboard (**Framework Preset: Other**, tiada build command).
 
+#### 🌐 Live site
+
+| | |
+|---|---|
+| **Live URL** | **https://racunhub.vercel.app** |
+| Project | `racunhub` (team `aryproject`) |
+| Source | branch `arena/91b4264e-shopee-hub` |
+
+Static host — tiada build step (`install: echo 'No install step required'`,
+`build: echo 'Static site - no build step required'`, `outputDirectory: .`).
+Header keselamatan & cache dikawal oleh `vercel.json`.
+
+> Alias automatik team (`racunhub-aryproject.vercel.app`) dilindungi login Vercel
+> (deployment protection)._DOMAIN awam `racunhub.vercel.app` yang dikongsi ke pengguna.
+>
+> Repo belum dipaut automatik ke project Vercel (akun Vercel tiada akses admin ke
+> repo GitHub). Untuk auto-deploy bila push: Vercel Dashboard → Project Settings →
+> Git → Connect repository, kemudian set Production Branch kepada `main`.
+
 ### Hosting lain
 
 Upload semua fail (`index.html`, `style.css`, `script.js`, `config.js`, `favicon.svg`) ke host statik — Netlify, GitHub Pages, Cloudflare Pages. Tak perlu backend.
@@ -112,6 +152,8 @@ Upload semua fail (`index.html`, `style.css`, `script.js`, `config.js`, `favicon
 ├── script.js         # Semua logic aplikasi — single source of truth
 ├── config.js         # Supabase URL/key + pageSize
 ├── favicon.svg       # Icon
+├── vercel.json       # Static hosting + header keselamatan & cache
+├── .vercelignore     # Fail tak perlu deploy (tests/, node_modules, .git)
 ├── supabase/
 │   └── schema.sql    # DDL, RLS policies, storage, seed admin
 ├── tests/
@@ -142,10 +184,12 @@ Nak tukar key tanpa sentuh kod? Tambah `config.local.js` dan load ia sebelum `sc
 |---|---|
 | Password admin dalam frontend | ❌ dibuang — guna Supabase Auth |
 | RLS pada table `products` | ✅ `supabase/schema.sql` |
+| Tulis produk oleh sesiapa yang login | ✅ hanya admin dalam table `admins` (`is_admin()`) |
 | RLS pada storage `product-image` | ✅ `supabase/schema.sql` |
 | XSS daripada data user | ✅ semua nilai di-escape sebelum render |
 | Upload tanpa validasi | ✅ jenis fail + saiz + semak error upload |
 | `javascript:` URL | ✅ hanya `http(s)` dibenarkan |
+| Header HTTP asas | ✅ `vercel.json` (nosniff, frame-options, referrer-policy, HSTS) |
 
 ---
 
@@ -157,6 +201,8 @@ Nak tukar key tanpa sentuh kod? Tambah `config.local.js` dan load ia sebelum `sc
 - [x] Error handling + retry, tanpa `location.reload()`
 - [x] localStorage bahasa, deep link `?id=`, search debounce, lazy-load image
 - [x] Test suite (83 test) + README setup
+- [x] Deploy ke Vercel → https://racunhub.vercel.app
+- [ ] RLS admin allowlist di DBA (`is_admin()`) — run `supabase/schema.sql` dalam Supabase Dashboard
 - [ ] Tailwind CDN → build step (Vite + Tailwind) untuk produksi
 - [ ] Pagination server-side bila produk > 500
 - [ ] Muat naik imej automatik (kompres + resize sebelum upload)
